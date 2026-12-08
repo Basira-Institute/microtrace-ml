@@ -1,0 +1,233 @@
+{
+  "selected_model": "mobilenetv3_small_100",
+  "metrics": {
+    "mobilenetv3_small_100": {
+      "model_name": "mobilenetv3_small_100",
+      "checkpoint": "/content/mobilenetv3_small_best.pt",
+      "normalization": {
+        "mean": [
+          0.485,
+          0.456,
+          0.406
+        ],
+        "std": [
+          0.229,
+          0.224,
+          0.225
+        ],
+        "input_range": "[0, 1]"
+      },
+      "val_best_macro_f1": 0.677,
+      "test_accuracy": 0.623,
+      "test_macro_precision": 0.6588,
+      "test_macro_recall": 0.5988,
+      "test_macro_f1": 0.5972,
+      "confusion_matrix": [
+        [
+          563,
+          165,
+          2,
+          4,
+          2
+        ],
+        [
+          102,
+          112,
+          8,
+          18,
+          2
+        ],
+        [
+          34,
+          142,
+          53,
+          3,
+          8
+        ],
+        [
+          0,
+          15,
+          12,
+          54,
+          1
+        ],
+        [
+          1,
+          7,
+          0,
+          4,
+          94
+        ]
+      ],
+      "per_class": {
+        "H1": {
+          "precision": 0.8043,
+          "recall": 0.7649,
+          "f1-score": 0.7841,
+          "support": 736.0
+        },
+        "H2": {
+          "precision": 0.254,
+          "recall": 0.4628,
+          "f1-score": 0.328,
+          "support": 242.0
+        },
+        "H3": {
+          "precision": 0.7067,
+          "recall": 0.2208,
+          "f1-score": 0.3365,
+          "support": 240.0
+        },
+        "H5": {
+          "precision": 0.6506,
+          "recall": 0.6585,
+          "f1-score": 0.6545,
+          "support": 82.0
+        },
+        "H6": {
+          "precision": 0.8785,
+          "recall": 0.8868,
+          "f1-score": 0.8826,
+          "support": 106.0
+        }
+      },
+      "train_seconds": 501.3
+    },
+    "tf_efficientnet_lite0.in1k": {
+      "model_name": "tf_efficientnet_lite0.in1k",
+      "checkpoint": "/content/efficientnet_lite0_best.pt",
+      "normalization": {
+        "mean": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "std": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "input_range": "[0, 1]"
+      },
+      "val_best_macro_f1": 0.5937,
+      "test_accuracy": 0.5775,
+      "test_macro_precision": 0.6278,
+      "test_macro_recall": 0.5648,
+      "test_macro_f1": 0.5504,
+      "confusion_matrix": [
+        [
+          530,
+          191,
+          5,
+          7,
+          3
+        ],
+        [
+          105,
+          109,
+          6,
+          15,
+          7
+        ],
+        [
+          52,
+          156,
+          29,
+          0,
+          3
+        ],
+        [
+          0,
+          15,
+          1,
+          63,
+          3
+        ],
+        [
+          4,
+          6,
+          3,
+          12,
+          81
+        ]
+      ],
+      "per_class": {
+        "H1": {
+          "precision": 0.767,
+          "recall": 0.7201,
+          "f1-score": 0.7428,
+          "support": 736.0
+        },
+        "H2": {
+          "precision": 0.2285,
+          "recall": 0.4504,
+          "f1-score": 0.3032,
+          "support": 242.0
+        },
+        "H3": {
+          "precision": 0.6591,
+          "recall": 0.1208,
+          "f1-score": 0.2042,
+          "support": 240.0
+        },
+        "H5": {
+          "precision": 0.6495,
+          "recall": 0.7683,
+          "f1-score": 0.7039,
+          "support": 82.0
+        },
+        "H6": {
+          "precision": 0.8351,
+          "recall": 0.7642,
+          "f1-score": 0.798,
+          "support": 106.0
+        }
+      },
+      "train_seconds": 546.2
+    }
+  },
+  "artifacts": {
+    "fp16": {
+      "filename": "defungi_mobilenetv3_fp16.tflite",
+      "size_bytes": 3091876,
+      "sha256": "33399ce36fcbf76146fabeec81846d7371ad1cba1c0d03a670924f75c311479c",
+      "input_shape": [
+        1,
+        224,
+        224,
+        3
+      ],
+      "input_dtype": "<class 'numpy.float32'>",
+      "output_shape": [
+        1,
+        5
+      ],
+      "pt_max_abs_diff": 0.02398,
+      "pt_pred": 4,
+      "litert_pred": 4,
+      "mean_latency_ms": 9.49,
+      "p95_latency_ms": 16.62
+    },
+    "int8": {
+      "filename": "defungi_mobilenetv3_int8.tflite",
+      "size_bytes": 1832592,
+      "sha256": "943e4fd7abece4ba8af2c9bf0ce5aa4776943d451f36429fd93d46ba83805769",
+      "input_shape": [
+        1,
+        224,
+        224,
+        3
+      ],
+      "input_dtype": "<class 'numpy.float32'>",
+      "output_shape": [
+        1,
+        5
+      ],
+      "pt_max_abs_diff": 5.30709,
+      "pt_pred": 4,
+      "litert_pred": 2,
+      "mean_latency_ms": 25.65,
+      "p95_latency_ms": 40.5
+    }
+  }
+}
