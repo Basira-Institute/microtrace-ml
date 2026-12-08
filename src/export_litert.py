@@ -43,60 +43,61 @@ def export_onnx(model: torch.nn.Module, onnx_path: Path) -> None:
     )
 
 
-def convert_onnx_to_tf_saved_model(onnx_path: Path, saved_model_dir: Path) -> None:
-    if saved_model_dir.exists():
-        shutil.rmtree(saved_model_dir)
-    subprocess.run(
-        ["onnx2tf", "-i", str(onnx_path), "-o", str(saved_model_dir), "-osd"],
-        check=True,
-    )
-
-
-def convert_saved_model_to_tflite(
-    saved_model_dir: Path,
+def convert_onnx_with_tf_converter(
+    onnx_path: Path,
+    work_dir: Path,
     out_dir: Path,
     stem: str,
     calibration_images: list[Path],
 ) -> dict:
-    import tensorflow as tf
-
+    if work_dir.exists():
+        shutil.rmtree(work_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    artifacts = {}
 
-    # 1. Float16 quantized
-    converter_fp16 = tf.lite.TFLiteConverter.from_saved_model(str(saved_model_dir))
-    converter_fp16.optimizations = [tf.lite.Optimize.DEFAULT]
-    converter_fp16.target_spec.supported_types = [tf.float16]
-    fp16_bytes = converter_fp16.convert()
+    calib = np.stack(
+        [
+            np.asarray(Image.open(p).convert("RGB").resize((224, 224)), dtype=np.float32) / 255.0
+            for p in calibration_images[:100]
+        ],
+        axis=0,
+    )
+    calib_path = out_dir / f"{stem}_calib.npy"
+    np.save(calib_path, calib)
+
+    # Use -tb tf_converter so MobileNetV3 HardSwish/HardSigmoid ops convert cleanly
+    subprocess.run(
+        [
+            "onnx2tf",
+            "-i", str(onnx_path),
+            "-o", str(work_dir),
+            "-tb", "tf_converter",
+            "-oiqt",
+            "-odrqt",
+            "-cind", "input_rgb", str(calib_path), "[0.0,0.0,0.0]", "[1.0,1.0,1.0]",
+        ],
+        check=True,
+    )
+
+    fp16_src = next(work_dir.glob("*_float16.tflite"))
+    int8_src = next(work_dir.glob("*_integer_quant.tflite"))
+
     fp16_path = out_dir / f"{stem}_fp16.tflite"
-    fp16_path.write_bytes(fp16_bytes)
-    artifacts["fp16"] = {
-        "file": fp16_path.name,
-        "size_bytes": len(fp16_bytes),
-        "sha256": sha256_file(fp16_path),
-    }
-
-    # 2. Full INT8 quantized (representative dataset from val/train split)
-    def representative_dataset():
-        for p in calibration_images[:120]:
-            img = Image.open(p).convert("RGB").resize((224, 224))
-            arr = np.asarray(img, dtype=np.float32) / 255.0
-            yield [np.expand_dims(arr, axis=0)]
-
-    converter_int8 = tf.lite.TFLiteConverter.from_saved_model(str(saved_model_dir))
-    converter_int8.optimizations = [tf.lite.Optimize.DEFAULT]
-    converter_int8.representative_dataset = representative_dataset
-    converter_int8.target_spec.supported_ops = [tf.lite.OpsSet.TFLITE_BUILTINS_INT8]
-    int8_bytes = converter_int8.convert()
     int8_path = out_dir / f"{stem}_int8.tflite"
-    int8_path.write_bytes(int8_bytes)
-    artifacts["int8"] = {
-        "file": int8_path.name,
-        "size_bytes": len(int8_bytes),
-        "sha256": sha256_file(int8_path),
-    }
+    shutil.copyfile(fp16_src, fp16_path)
+    shutil.copyfile(int8_src, int8_path)
 
-    return artifacts
+    return {
+        "fp16": {
+            "filename": fp16_path.name,
+            "size_bytes": fp16_path.stat().st_size,
+            "sha256": sha256_file(fp16_path),
+        },
+        "int8": {
+            "filename": int8_path.name,
+            "size_bytes": int8_path.stat().st_size,
+            "sha256": sha256_file(int8_path),
+        },
+    }
 
 
 def benchmark_tflite(tflite_path: Path, n_runs: int = 20) -> dict:
@@ -111,7 +112,6 @@ def benchmark_tflite(tflite_path: Path, n_runs: int = 20) -> dict:
     in_det = interp.get_input_details()[0]
     out_det = interp.get_output_details()[0]
     x = np.random.rand(*in_det["shape"]).astype(in_det["dtype"])
-    # Warmup
     interp.set_tensor(in_det["index"], x)
     interp.invoke()
 
@@ -125,8 +125,8 @@ def benchmark_tflite(tflite_path: Path, n_runs: int = 20) -> dict:
         "input_shape": [int(v) for v in in_det["shape"]],
         "input_dtype": str(in_det["dtype"]),
         "output_shape": [int(v) for v in out_det["shape"]],
-        "mean_ms": round(float(np.mean(latencies)), 2),
-        "p95_ms": round(float(np.percentile(latencies, 95)), 2),
+        "mean_latency_ms": round(float(np.mean(latencies)), 2),
+        "p95_latency_ms": round(float(np.percentile(latencies, 95)), 2),
     }
 
 
@@ -136,7 +136,7 @@ def main():
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--splits-csv", type=Path, required=True)
     parser.add_argument("--out-dir", type=Path, default=Path("models"))
-    parser.add_argument("--stem", default="defungi_classifier")
+    parser.add_argument("--stem", default="defungi_mobilenetv3")
     args = parser.parse_args()
 
     cfg = timm.data.resolve_model_data_config(timm.create_model(args.model_name, pretrained=False))
@@ -145,17 +145,16 @@ def main():
     model.eval()
 
     onnx_path = args.out_dir / f"{args.stem}.onnx"
-    saved_dir = args.out_dir / f"{args.stem}_saved_model"
+    work_dir = args.out_dir / f"{args.stem}_tf_work"
     export_onnx(model, onnx_path)
-    convert_onnx_to_tf_saved_model(onnx_path, saved_dir)
 
     df = pd.read_csv(args.splits_csv)
     cal_imgs = [Path(p) for p in df[df["split"] == "val"]["path"].tolist()]
-    artifacts = convert_saved_model_to_tflite(saved_dir, args.out_dir, args.stem, cal_imgs)
-    for k, info in artifacts.items():
-        info["benchmark"] = benchmark_tflite(args.out_dir / info["file"])
+    artifacts = convert_onnx_with_tf_converter(onnx_path, work_dir, args.out_dir, args.stem, cal_imgs)
+    for info in artifacts.values():
+        info.update(benchmark_tflite(args.out_dir / info["filename"]))
 
-    manifest_path = args.out_dir / f"{args.stem}_manifest.json"
+    manifest_path = args.out_dir / "release_manifest.json"
     manifest_path.write_text(json.dumps(artifacts, indent=2))
     print(json.dumps(artifacts, indent=2))
 
